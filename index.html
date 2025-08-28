@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Marksman</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.9.1/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --primary-color: #f78166; /* Neon Orange */
+            --secondary-color: #00aeff; /* Neon Blue */
+            --text-color: #c9d1d9;
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            overflow: hidden;
+        }
+        
+        h1, .font-display {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* --- Game World --- */
+        #game-world {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            overflow: hidden;
+        }
+        
+        /* MODIFICATION: Added canvas for background animation */
+        #background-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+
+        #cannon {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 100px;
+            z-index: 10;
+        }
+
+        .bird {
+            position: absolute;
+            top: 10%;
+            left: -100px; /* Start off-screen */
+            width: 80px;
+            height: 80px;
+            z-index: 5;
+            will-change: transform; /* Performance optimization */
+        }
+        
+        #shot-line {
+            position: absolute;
+            bottom: 80px;
+            left: 50%;
+            width: 4px;
+            height: 0;
+            background: linear-gradient(to top, var(--primary-color), transparent);
+            transform-origin: bottom;
+            opacity: 0;
+        }
+
+        /* --- UI Elements --- */
+        #ui-container {
+            position: fixed;
+            bottom: 2%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            max-width: 400px;
+            z-index: 20;
+        }
+        #answer-input {
+            font-family: 'Orbitron', sans-serif;
+            width: 100%;
+            padding: 0.75rem 1.5rem;
+            border-radius: 50px;
+            border: 2px solid var(--secondary-color);
+            background: rgba(13, 17, 23, 0.8);
+            backdrop-filter: blur(5px);
+            color: var(--text-color);
+            font-size: 1.5rem;
+            text-align: center;
+            box-shadow: 0 0 15px rgba(0, 174, 255, 0.5);
+        }
+        #answer-input:focus {
+            outline: none;
+            box-shadow: 0 0 25px rgba(0, 174, 255, 0.8);
+        }
+
+        #hud {
+            position: fixed;
+            top: 1rem;
+            left: 1rem;
+            right: 1rem;
+            display: flex;
+            justify-content: space-between;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.5rem;
+            text-shadow: 0 0 10px var(--primary-color);
+        }
+
+        /* --- Modals --- */
+        .modal {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(13, 17, 23, 0.9);
+            backdrop-filter: blur(10px);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 100; text-align: center; padding: 2rem;
+        }
+        .modal-content { max-width: 500px; }
+        .modal h1 { font-size: 3rem; color: var(--primary-color); margin-bottom: 1rem; }
+        .modal p { font-size: 1.1rem; margin-bottom: 2rem; }
+        .modal-button {
+            display: inline-block; padding: 1rem 2rem; background: var(--primary-color);
+            color: var(--bg-color); font-size: 1.2rem; font-weight: 700;
+            border-radius: 50px; cursor: pointer; transition: transform 0.2s; border: none;
+        }
+        .modal-button:hover { transform: scale(1.05); }
+        .loader {
+            width: 60px; height: 60px; border: 6px solid var(--secondary-color);
+            border-top: 6px solid var(--primary-color); border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div id="game-world">
+        <canvas id="background-canvas"></canvas>
+        <div id="cannon">
+            <svg viewBox="0 0 80 100"><g fill="#c9d1d9"><path d="M30 100 H50 V40 H30 Z"/><path d="M20 40 H60 L50 20 H30 Z"/><circle cx="40" cy="60" r="20"/><circle cx="40" cy="60" r="10" fill="#0d1117"/></g></svg>
+        </div>
+        <div id="shot-line"></div>
+    </div>
+
+    <div id="hud" class="hidden">
+        <div id="score">Score: 0</div>
+        <div id="lives">Lives: 3</div>
+    </div>
+
+    <div id="ui-container" class="hidden">
+        <form id="answer-form">
+            <input type="text" id="answer-input" placeholder="Problem appears here...">
+        </form>
+    </div>
+
+    <div id="start-screen" class="modal">
+        <div class="modal-content">
+            <h1 class="font-display">Math Marksman</h1>
+            <p>Your mission is to solve math problems to shoot down the targets. Upload an image with your set of problems to begin.</p>
+            <label for="image-upload" class="modal-button font-display">Upload Problems</label>
+            <input type="file" id="image-upload" class="hidden" accept="image/*">
+        </div>
+    </div>
+    
+    <div id="loading-screen" class="modal hidden">
+        <div class="modal-content">
+            <div class="loader" style="margin: 0 auto 1rem;"></div>
+            <p class="font-display">Calibrating targeting system...</p>
+        </div>
+    </div>
+
+    <div id="end-screen" class="modal hidden">
+        <div class="modal-content">
+            <h1 class="font-display">Game Over</h1>
+            <p id="final-score" class="text-2xl mb-8"></p>
+            <button id="play-again-button" class="modal-button font-display">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const gameWorld = document.getElementById('game-world');
+        const backgroundCanvas = document.getElementById('background-canvas');
+        const cannon = document.getElementById('cannon');
+        const shotLine = document.getElementById('shot-line');
+        const hud = document.getElementById('hud');
+        const scoreDisplay = document.getElementById('score');
+        const livesDisplay = document.getElementById('lives');
+        const uiContainer = document.getElementById('ui-container');
+        const answerForm = document.getElementById('answer-form');
+        const answerInput = document.getElementById('answer-input');
+        const imageUpload = document.getElementById('image-upload');
+        const startScreen = document.getElementById('start-screen');
+        const loadingScreen = document.getElementById('loading-screen');
+        const endScreen = document.getElementById('end-screen');
+        const finalScoreDisplay = document.getElementById('final-score');
+        const playAgainButton = document.getElementById('play-again-button');
+
+        // --- Game State ---
+        let questions = [];
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let lives = 3;
+        let bird;
+        let birdAnimation;
+
+        // --- Sound Engine ---
+        const synth = new Tone.Synth().toDestination();
+        const hitSynth = new Tone.MembraneSynth().toDestination();
+
+        function playSound(note, duration = "8n") {
+            Tone.start().then(() => synth.triggerAttackRelease(note, duration));
+        }
+        function playHitSound() {
+            Tone.start().then(() => hitSynth.triggerAttackRelease("C1", "8n"));
+        }
+
+        // --- Background Animation ---
+        const ctx = backgroundCanvas.getContext('2d');
+        backgroundCanvas.width = window.innerWidth;
+        backgroundCanvas.height = window.innerHeight;
+        let stars = [];
+
+        class Star {
+            constructor() {
+                this.x = Math.random() * backgroundCanvas.width;
+                this.y = Math.random() * backgroundCanvas.height;
+                this.z = Math.random() * backgroundCanvas.width;
+            }
+            update() {
+                this.z -= 3;
+                if (this.z < 1) {
+                    this.z = backgroundCanvas.width;
+                    this.x = Math.random() * backgroundCanvas.width;
+                    this.y = Math.random() * backgroundCanvas.height;
+                }
+            }
+            draw() {
+                const x = (this.x - backgroundCanvas.width / 2) * (backgroundCanvas.width / this.z) + backgroundCanvas.width / 2;
+                const y = (this.y - backgroundCanvas.height / 2) * (backgroundCanvas.width / this.z) + backgroundCanvas.height / 2;
+                const radius = (backgroundCanvas.width / this.z) * 1.5;
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(201, 209, 217, ${1 - this.z / backgroundCanvas.width})`;
+                ctx.fill();
+            }
+        }
+
+        function initStars() {
+            stars = [];
+            for (let i = 0; i < 800; i++) {
+                stars.push(new Star());
+            }
+        }
+
+        function animateBackground() {
+            ctx.fillStyle = '#0d1117';
+            ctx.fillRect(0, 0, backgroundCanvas.width, backgroundCanvas.height);
+            stars.forEach(star => {
+                star.update();
+                star.draw();
+            });
+            requestAnimationFrame(animateBackground);
+        }
+        
+        window.addEventListener('resize', () => {
+            backgroundCanvas.width = window.innerWidth;
+            backgroundCanvas.height = window.innerHeight;
+            initStars();
+        });
+
+
+        // --- Gemini API Call ---
+        async function extractQuestionsFromImage(imageBase64) {
+            const apiKey = ""; // Handled by environment
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+            const systemPrompt = `Analyze the image. Extract all simple math problems. Output MUST be a valid JSON array of strings. Example: ["1+1", "2*3", ...].`;
+            const payload = {
+                contents: [{ parts: [
+                    { text: "Extract math problems as a JSON array." },
+                    { inlineData: { mimeType: 'image/jpeg', data: imageBase64 } }
+                ]}],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+            try {
+                const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                if (!response.ok) throw new Error(`HTTP Error: ${response.status}`);
+                const result = await response.json();
+                const text = result.candidates[0].content.parts[0].text;
+                const jsonString = text.substring(text.indexOf('['), text.lastIndexOf(']') + 1);
+                return JSON.parse(jsonString);
+            } catch (error) {
+                console.error("Error extracting questions:", error);
+                alert("Sorry, I couldn't read the problems from that image. Please try another one.");
+                return null;
+            }
+        }
+
+        // --- Game Logic ---
+        function createBird() {
+            if (bird) bird.remove();
+            bird = document.createElement('div');
+            bird.className = 'bird';
+            // MODIFICATION: New, more detailed bird SVG
+            bird.innerHTML = `<svg viewBox="0 0 100 80">
+                <defs>
+                    <linearGradient id="wingGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" style="stop-color:#f78166;stop-opacity:1" />
+                        <stop offset="100%" style="stop-color:#ffad99;stop-opacity:1" />
+                    </linearGradient>
+                </defs>
+                <path d="M 10 40 C 20 10, 80 10, 90 40 L 50 70 Z" fill="url(#wingGradient)" />
+                <path d="M 50 45 C 60 55, 40 55, 50 45 L 50 70 Z" fill="#c9d1d9" />
+                <circle cx="75" cy="30" r="5" fill="#0d1117" />
+            </svg>`;
+            gameWorld.appendChild(bird);
+
+            const flightDuration = Math.random() * 4 + 6; // 6 to 10 seconds
+            birdAnimation = gsap.to(bird, {
+                x: window.innerWidth + 100,
+                y: Math.random() * (window.innerHeight * 0.4),
+                rotation: Math.random() * 40 - 20,
+                duration: flightDuration,
+                ease: "none",
+                onComplete: () => handleMiss()
+            });
+        }
+
+        function shootBird() {
+            if (!bird || !birdAnimation) return;
+            birdAnimation.kill(); // Stop the flight
+            playHitSound();
+
+            gsap.to(shotLine, { 
+                height: bird.offsetTop, 
+                opacity: 1, 
+                duration: 0.1,
+                onComplete: () => gsap.to(shotLine, { opacity: 0, duration: 0.2 })
+            });
+
+            gsap.to(bird, {
+                y: window.innerHeight + 100,
+                rotation: 360,
+                duration: 1.5,
+                ease: "power1.in",
+                onComplete: () => {
+                    score += 10;
+                    updateHUD();
+                    nextQuestion();
+                }
+            });
+        }
+
+        function handleMiss() {
+            lives--;
+            updateHUD();
+            playSound("C3");
+            if (lives <= 0) {
+                endGame();
+            } else {
+                nextQuestion();
+            }
+        }
+
+        function updateHUD() {
+            scoreDisplay.textContent = `Score: ${score}`;
+            livesDisplay.textContent = `Lives: ${lives}`;
+        }
+
+        async function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            startScreen.classList.add('hidden');
+            loadingScreen.classList.remove('hidden');
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64Data = reader.result.split(',')[1];
+                const extractedQuestions = await extractQuestionsFromImage(base64Data);
+                loadingScreen.classList.add('hidden');
+                if (extractedQuestions && extractedQuestions.length > 0) {
+                    questions = extractedQuestions;
+                    startGame();
+                } else {
+                    startScreen.classList.remove('hidden');
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function startGame() {
+            score = 0;
+            lives = 3;
+            currentQuestionIndex = 0;
+            updateHUD();
+            hud.classList.remove('hidden');
+            uiContainer.classList.remove('hidden');
+            initStars();
+            animateBackground();
+            nextQuestion();
+        }
+
+        function nextQuestion() {
+            if (currentQuestionIndex >= questions.length) {
+                endGame();
+                return;
+            }
+            createBird();
+            answerInput.value = '';
+            answerInput.placeholder = `${questions[currentQuestionIndex]} = ?`;
+            answerInput.focus();
+        }
+
+        function handleAnswerSubmit(e) {
+            e.preventDefault();
+            const userAnswer = answerInput.value.trim();
+            if (userAnswer === '') return;
+            let correctAnswer;
+            try {
+                correctAnswer = new Function('return ' + questions[currentQuestionIndex].replace(/x/gi, '*').replace('÷', '/'))();
+            } catch {
+                handleMiss(); return;
+            }
+            if (parseInt(userAnswer) === correctAnswer) {
+                shootBird();
+                currentQuestionIndex++;
+            } else {
+                handleMiss();
+            }
+        }
+
+        function endGame() {
+            if(birdAnimation) birdAnimation.kill();
+            if(bird) bird.remove();
+            uiContainer.classList.add('hidden');
+            hud.classList.add('hidden');
+            finalScoreDisplay.textContent = `Final Score: ${score}`;
+            endScreen.classList.remove('hidden');
+        }
+
+        imageUpload.addEventListener('change', handleImageUpload);
+        playAgainButton.addEventListener('click', () => location.reload());
+        answerForm.addEventListener('submit', handleAnswerSubmit);
+    </script>
+</body>
+</html>

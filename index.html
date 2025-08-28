@@ -283,7 +283,7 @@
 
         // --- Gemini API Call ---
         async function extractQuestionsFromImage(imageBase64) {
-            const apiKey = ""; // Handled by environment
+            const apiKey = "AIzaSyCJPZaLsbyaCehMyjHERioggJUO_dMIvZI"; // Handled by environment
             const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
             const systemPrompt = `Analyze the image. Extract all simple math problems. Output MUST be a valid JSON array of strings. Example: ["1+1", "2*3", ...].`;
             const payload = {
